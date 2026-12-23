@@ -1,0 +1,27 @@
+# Where the services find each other. What differs from one person to the next, and everything
+# secret, comes from .env instead, as the Secret "opspilot":
+#
+#   kubectl create secret generic opspilot --from-env-file .env
+#
+# After a change here, the services have to start again: kubectl rollout restart deployment
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+data:
+  DATABASE_URL: postgresql://opspilot@postgres:5432/opspilot
+  REDIS_URL: redis://redis:6379/0
+  MCP_SERVER_URL: http://mcp:8101/mcp
+  MCP_ALLOWED_HOSTS: mcp
+---
+# The services only talk to each other. Nothing else in the cluster can reach them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-each-other
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: {} }]

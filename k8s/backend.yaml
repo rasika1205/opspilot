@@ -1,0 +1,73 @@
+# The API and the page. The Service cannot be reached from outside the cluster, because the page
+# has no login. This opens it on your own computer only, at http://127.0.0.1:8100
+#
+#   kubectl port-forward service/backend 8100:8100
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector: { app: backend }
+  ports: [{ port: 8100 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      enableServiceLinks: false # see mcp.yaml
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: backend
+          image: opspilot-backend:0.1.0
+          ports: [{ containerPort: 8100 }]
+          envFrom: [{ configMapRef: { name: settings } }]
+          env:
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: opspilot, key: POSTGRES_PASSWORD } }
+            - name: APPROVAL_SECRET
+              valueFrom: { secretKeyRef: { name: opspilot, key: APPROVAL_SECRET } }
+            - name: GITHUB_REPO # only to show its name
+              valueFrom: { secretKeyRef: { name: opspilot, key: GITHUB_REPO } }
+            - name: OPSPILOT_API_KEY
+              valueFrom: { secretKeyRef: { name: opspilot, key: OPSPILOT_API_KEY, optional: true } }
+          # The probes have to say "localhost", because the API answers to none but its own names.
+          # It waits up to five minutes for the database before it answers for the first time.
+          startupProbe:
+            httpGet: { path: /health/live, port: 8100, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 2
+            failureThreshold: 160
+          # Without the database it gets no requests ...
+          readinessProbe:
+            httpGet: { path: /health, port: 8100, httpHeaders: [{ name: Host, value: localhost }] }
+            timeoutSeconds: 10
+          # ... but it does not start again either, because that would not bring the database back.
+          livenessProbe:
+            httpGet: { path: /health/live, port: 8100, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          # Kubernetes stops a pod and takes it off the Service at the same time. Without this pause,
+          # a few requests would still arrive after the program has ended.
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

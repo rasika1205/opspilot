@@ -1,0 +1,127 @@
+# All of OpsPilot in containers:
+#
+#   docker compose up --build        then open http://127.0.0.1:8100
+#
+# The settings come from .env. Each service gets only those it needs: the agents, which read
+# text from strangers, know neither the GitHub token nor the secret that approves a write.
+
+name: opspilot
+
+x-service: &service
+  restart: unless-stopped
+  logging: { driver: local } # keeps the last 100 MB of each service, and no more
+
+# What our own three programs have in common.
+x-ours: &ours
+  <<: *service
+  init: true # passes on the signal to stop, even while Python is still loading
+  read_only: true # nobody can change the program while it runs
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# While a service starts, failed checks do not count. There are more of them, though, so that
+# the services that wait for this one can go on at once.
+x-checks: &checks
+  start_period: 60s
+  start_interval: 2s
+  interval: 10s
+  timeout: 5s
+  retries: 3
+
+services:
+  # Everything that must not get lost.
+  postgres:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: opspilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is missing in .env, see .env.example}
+    volumes: ["database:/var/lib/postgresql/data"]
+    networks: [inside]
+    healthcheck:
+      <<: *checks
+      # The very first start sets up the database, and then starts it again. Only after that
+      # does it listen on this address.
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=opspilot]
+
+  # Wakes the agents. Nothing in it matters after a restart, so it keeps nothing on disk.
+  redis:
+    <<: *service
+    image: redis:8-alpine
+    command: [redis-server, --save, "", --appendonly, "no"]
+    networks: [inside]
+    healthcheck:
+      <<: *checks
+      test: [CMD, redis-cli, ping]
+
+  # The only service that can reach the repository.
+  mcp:
+    <<: *ours
+    image: opspilot-mcp:0.1.0
+    build: { context: ., dockerfile: docker/mcp.Dockerfile }
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?is missing in .env}
+      GITHUB_REPO: ${GITHUB_REPO:?is missing in .env}
+      APPROVAL_SECRET: ${APPROVAL_SECRET:?is missing in .env, see .env.example}
+      MCP_ALLOWED_HOSTS: mcp
+    networks: [inside, outside]
+    healthcheck:
+      <<: *checks
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8101/health')"]
+
+  # Runs the agents. For two of them: docker compose up -d --scale agents=2
+  agents:
+    <<: *ours
+    image: opspilot-agents:0.1.0
+    build: { context: ., dockerfile: docker/agents.Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://opspilot@postgres:5432/opspilot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      MCP_SERVER_URL: http://mcp:8101/mcp
+      OPSPILOT_MODEL: ${OPSPILOT_MODEL:-}
+      # The key for the model. For another provider, add the name of its key here.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mcp: { condition: service_healthy }
+    networks: [inside, outside]
+    healthcheck:
+      <<: *checks
+      test: [CMD, python, -m, agents.alive]
+
+  # The API and the page. The only service that can be reached from this computer, and only from it.
+  backend:
+    <<: *ours
+    image: opspilot-backend:0.1.0
+    build: { context: ., dockerfile: docker/backend.Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://opspilot@postgres:5432/opspilot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      APPROVAL_SECRET: ${APPROVAL_SECRET}
+      GITHUB_REPO: ${GITHUB_REPO} # only to show its name
+      OPSPILOT_API_KEY: ${OPSPILOT_API_KEY:-}
+    ports: ["127.0.0.1:${OPSPILOT_PORT:-8100}:8100"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [inside, outside]
+    healthcheck:
+      <<: *checks
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8100/health')"]
+
+volumes:
+  database:
+
+networks:
+  # Here the services find each other by name. PostgreSQL and Redis are in no other network, so
+  # nothing outside can reach them, and they cannot reach the internet either.
+  inside:
+    internal: true
+  # For GitHub, the model, and the published port.
+  outside:

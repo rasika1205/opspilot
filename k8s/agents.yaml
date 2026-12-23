@@ -1,0 +1,57 @@
+# Runs the agents. It has no Service, because nobody calls it: it takes its work from PostgreSQL.
+# For two of them: kubectl scale deployment/agents --replicas 2
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agents
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: agents }
+  template:
+    metadata:
+      labels: { app: agents }
+    spec:
+      enableServiceLinks: false # see mcp.yaml
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: agents
+          image: opspilot-agents:0.1.0
+          envFrom: [{ configMapRef: { name: settings } }]
+          env:
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: opspilot, key: POSTGRES_PASSWORD } }
+            - name: OPSPILOT_MODEL
+              valueFrom: { secretKeyRef: { name: opspilot, key: OPSPILOT_MODEL, optional: true } }
+            # The key for the model. For another provider, add the name of its key here.
+            - name: GROQ_API_KEY
+              valueFrom: { secretKeyRef: { name: opspilot, key: GROQ_API_KEY, optional: true } }
+            - name: GEMINI_API_KEY
+              valueFrom: { secretKeyRef: { name: opspilot, key: GEMINI_API_KEY, optional: true } }
+            - name: OPENAI_API_KEY
+              valueFrom: { secretKeyRef: { name: opspilot, key: OPENAI_API_KEY, optional: true } }
+          # Google ADK takes a while to load. The other probe only begins once this one was fine.
+          startupProbe:
+            exec: { command: [python, -m, agents.alive] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            exec: { command: [python, -m, agents.alive] }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

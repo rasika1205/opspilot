@@ -1,0 +1,63 @@
+# Everything that must not get lost. That is why this is a StatefulSet: a new pod gets the same
+# name and the same volume as the one before it.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None # there is only one pod, so there is nothing to balance
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1 # a second one would be a separate, empty database
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # "postgres" in this image
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_USER, value: opspilot }
+            - { name: PGDATA, value: /var/lib/postgresql/data/opspilot }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: opspilot, key: POSTGRES_PASSWORD } }
+          # There is no liveness probe on purpose. After a crash, PostgreSQL may need a while to
+          # repair its data, and to kill it in the middle of that would only make things worse.
+          readinessProbe:
+            exec: { command: [pg_isready, --host=127.0.0.1, --username=opspilot] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 1Gi }

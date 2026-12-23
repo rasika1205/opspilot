@@ -1,0 +1,15 @@
+# Everything stays out of the images unless it is listed here, so .env can never end up in one.
+*
+!pyproject.toml
+!main.py
+!constraints.txt
+!agents/
+!backend/
+!mcp_server/
+!frontend/
+
+frontend/dist/
+frontend/node_modules/
+**/.env
+**/.adk/
+**/__pycache__/

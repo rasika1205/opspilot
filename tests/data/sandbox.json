@@ -1,0 +1,115 @@
+{
+  "contributing": "\n# Contributing to TaskFlow\n\nThank you for helping improve TaskFlow! Please follow these triage and contribution guidelines when opening issues or pull requests:\n\n## Issue Labeling\n* `critical`: Use for severe issues involving data loss, security vulnerabilities, or complete inability to access the app.\n* `bug`: Use for broken functionality, UI glitches, or incorrect behavior.\n* `feature`: Use for new functionality requests or UI/UX enhancements.\n\n## Triage & Priority Rules\n1. **Severity Hierarchy:** `critical` issues always outrank standard `bug` reports, and bugs always outrank `feature` requests.\n2. **Duplicates:** Search existing issues before opening a new one. If an identical or near-identical issue exists, close the newer one as a duplicate.\n3. **Vague Reports:** Issues lacking reproduction steps or clear descriptions should be flagged for clarification before engineering work begins.\n4. **Pull Requests:** Any PR that resolves an open issue must include `Fixes #<issue-number>` in its description.\n",
+  "issues": [
+    {
+      "number": 1,
+      "title": "Login button not working",
+      "body": "• \nWhen I enter my email and password on the home screen and click \"Login\", nothing happens. The network tab shows no request is being fired. Tested on Chrome 120.\n",
+      "labels": [
+        "bug"
+      ],
+      "created_at": "2026-12-13T15:31:45Z"
+    },
+    {
+      "number": 2,
+      "title": "Data loss when saving a task",
+      "body": "If I edit an existing task and hit Save while my internet connection briefly drops, the entire task description is wiped clean instead of reverting to the previous state.",
+      "labels": [
+        "bug",
+        "critical"
+      ],
+      "created_at": "2026-12-13T15:37:20Z"
+    },
+    {
+      "number": 3,
+      "title": "App crashes on startup",
+      "body": "Every time I open the web app on Safari, the page freezes for two seconds and then displays an \"Aw, Snap! Out of memory\" error.",
+      "labels": [],
+      "created_at": "2026-12-13T15:37:44Z"
+    },
+    {
+      "number": 4,
+      "title": "Date shows in wrong timezone",
+      "body": "Due dates are displaying in UTC instead of my local browser timezone. A task set for 5:00 PM EST shows up as 10:00 PM.",
+      "labels": [
+        "bug"
+      ],
+      "created_at": "2026-12-13T15:38:22Z"
+    },
+    {
+      "number": 5,
+      "title": "Typo in the settings header",
+      "body": "On the /settings page, the main heading currently reads \"Account Setttings\" with three t's. Should be fixed to \"Account Settings\".",
+      "labels": [],
+      "created_at": "2026-12-13T15:38:51Z"
+    },
+    {
+      "number": 6,
+      "title": "Add dark mode",
+      "body": "Using the app at night is very bright on the eyes. Please add a dark mode toggle in the top navigation bar.",
+      "labels": [
+        "enhancement"
+      ],
+      "created_at": "2026-12-13T15:39:46Z"
+    },
+    {
+      "number": 7,
+      "title": "Login button not working",
+      "body": "• \nClicking the Login button on the main sign-in page does nothing at all. I've tried refreshing the page multiple times, and the button remains completely unresponsive.\n",
+      "labels": [],
+      "created_at": "2026-12-13T15:40:08Z"
+    },
+    {
+      "number": 8,
+      "title": "Users can view other accounts' private tasks via URL",
+      "body": "f you change the task ID number in the URL bar (e.g., /tasks/104 to /tasks/105), the app loads tasks belonging to other workspaces without checking permissions.",
+      "labels": [],
+      "created_at": "2026-12-13T15:40:32Z"
+    },
+    {
+      "number": 9,
+      "title": "Application won't launch",
+      "body": "The site fails to load right after the splash screen appears. The browser tab immediately crashes before the dashboard can render.",
+      "labels": [
+        "bug"
+      ],
+      "created_at": "2026-12-13T15:40:57Z"
+    },
+    {
+      "number": 10,
+      "title": "Things feel slow sometimes",
+      "body": "I don't know why, just noticed over the last few days that the app feels kind of sluggish when I'm using it.",
+      "labels": [],
+      "created_at": "2026-12-13T15:41:18Z"
+    },
+    {
+      "number": 11,
+      "title": "Export tasks to CSV",
+      "body": "It would be really helpful to have a button that downloads all my completed tasks as a .csv file for weekly reporting.",
+      "labels": [
+        "enhancement"
+      ],
+      "created_at": "2026-12-13T15:41:46Z"
+    }
+  ],
+  "pull_requests": [
+    {
+      "number": 12,
+      "title": "Fix typo in settings page header",
+      "body": "Fixes #5",
+      "created_at": "2026-12-13T16:19:31Z",
+      "files": [
+        "README.md"
+      ]
+    },
+    {
+      "number": 13,
+      "title": "Minor documentation formatting cleanup",
+      "body": "Cleaned up spacing in contributing guidelines.",
+      "created_at": "2026-12-13T16:20:51Z",
+      "files": [
+        "CONTRIBUTING.md"
+      ]
+    }
+  ]
+}

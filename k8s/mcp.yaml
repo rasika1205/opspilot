@@ -1,0 +1,63 @@
+# The MCP server, the only service that can reach the repository.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp
+spec:
+  selector: { app: mcp }
+  ports: [{ port: 8101 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp }
+  template:
+    metadata:
+      labels: { app: mcp }
+    spec:
+      # Otherwise Kubernetes sets variables for every Service, such as MCP_PORT=tcp://10.96.0.7:8101.
+      # We have a setting with that name.
+      enableServiceLinks: false
+      automountServiceAccountToken: false # it has no business with the cluster itself
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp
+          image: opspilot-mcp:0.1.0
+          ports: [{ containerPort: 8101 }]
+          envFrom: [{ configMapRef: { name: settings } }]
+          env:
+            - name: GITHUB_TOKEN
+              valueFrom: { secretKeyRef: { name: opspilot, key: GITHUB_TOKEN } }
+            - name: GITHUB_REPO
+              valueFrom: { secretKeyRef: { name: opspilot, key: GITHUB_REPO } }
+            - name: APPROVAL_SECRET
+              valueFrom: { secretKeyRef: { name: opspilot, key: APPROVAL_SECRET } }
+          startupProbe:
+            httpGet: { path: /health, port: 8101 }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: 8101 }
+          livenessProbe:
+            httpGet: { path: /health, port: 8101 }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          lifecycle: { preStop: { sleep: { seconds: 5 } } } # see backend.yaml
+          resources:
+            requests: { cpu: 20m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
