@@ -14,6 +14,15 @@ TLS = httpx.create_ssl_context()  # slow to make, so all requests share it
 
 MARKER = re.compile(r"<!--\s*opspilot:key=([A-Za-z0-9_-]+)\s*-->")
 KEY = re.compile(r"[A-Za-z0-9_-]{8,128}")
+NEWEST_ISSUES = """
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes { number body url }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}"""
 
 
 class GitHubError(Exception):
@@ -85,11 +94,14 @@ class GitHubClient:
         raise GitHubError(f"GitHub answered {response.status_code}: {hint}.")
 
     async def _get(self, http: httpx.AsyncClient, path: str, **kwargs) -> httpx.Response:
-        """GET is safe to repeat, so it is retried on timeouts and temporary errors."""
+        return await self._read(http, "GET", path, **kwargs)
+
+    async def _read(self, http: httpx.AsyncClient, method: str, path: str, **kwargs) -> httpx.Response:
+        """Reading is safe to repeat, so it is retried on timeouts and temporary errors."""
         for attempt in range(MAX_ATTEMPTS):
             last = attempt == MAX_ATTEMPTS - 1
             try:
-                response = await http.get(path, **kwargs)
+                response = await http.request(method, path, **kwargs)
             except httpx.TransportError as error:
                 if last:
                     raise GitHubError(f"GitHub could not be reached ({type(error).__name__}).") from error
@@ -180,14 +192,27 @@ class GitHubClient:
     async def find_by_key(self, key: str) -> dict | None:
         """Find the issue an earlier attempt created, open or closed.
 
-        This reads the issue list and not GitHub's search, because search can
-        take a while to know about a new issue. It looks at the newest 500.
+        This asks GitHub's GraphQL API. The normal issue list and the search only show
+        a new issue after some seconds (measured: about 7), and a second attempt that
+        comes sooner would create a duplicate. It looks at the newest 500.
         """
-        params = {"state": "all", "sort": "created", "direction": "desc"}
+        owner, name = self.repo.split("/", 1)
+        after = None
         async with self._http() as http:
-            async for item in self._pages(http, f"{self.repo_path}/issues", params, max_pages=5):
-                if "pull_request" not in item and key in MARKER.findall(item.get("body") or ""):
-                    return item
+            for _ in range(5):
+                asked = {"query": NEWEST_ISSUES, "variables": {"owner": owner, "name": name, "after": after}}
+                answer = (await self._read(http, "POST", "/graphql", json=asked)).json()
+                repository = (answer.get("data") or {}).get("repository")
+                if answer.get("errors") or not repository:
+                    # Without a sure answer, nothing may be created.
+                    raise GitHubError(f"GitHub could not say whether {self.repo} already has this issue.")
+                for issue in repository["issues"]["nodes"]:
+                    if key in MARKER.findall(issue["body"] or ""):
+                        return {"number": issue["number"], "html_url": issue["url"]}
+                page = repository["issues"]["pageInfo"]
+                if not page["hasNextPage"]:
+                    break
+                after = page["endCursor"]
         return None
 
     async def create_issue(self, title: str, body: str, labels: list[str], key: str) -> tuple[dict, bool]:

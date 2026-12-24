@@ -176,6 +176,31 @@ async def test_lost_answer_does_not_create_a_second_issue(github):
     assert len(github.created_by_opspilot()) == 1
 
 
+async def test_github_shows_a_new_issue_late(github):
+    """The real issue list needs about 7 seconds. A repeat that comes sooner must still find the issue."""
+    github.list_is_late = True
+    first = await create()
+    assert (await create())["number"] == first["number"]
+    github.lose_next_answer = True
+    assert (await create(key=KEY + "-2"))["created"] is False
+    assert len(github.created_by_opspilot()) == 2
+
+
+async def test_an_older_issue_is_found_too(github):
+    first = await create()
+    for n in range(120):
+        github.add_issue(f"Issue {n}", "Text")
+    again = await create()
+    assert (again["number"], again["url"], again["created"]) == (first["number"], first["url"], False)
+
+
+async def test_nothing_is_created_when_github_cannot_say_what_exists(github):
+    github.graphql_error = True
+    with pytest.raises(RuntimeError, match="already has this issue"):
+        await create()
+    assert not github.created_by_opspilot()
+
+
 async def test_key_cannot_break_out_of_the_marker(github):
     with pytest.raises(RuntimeError, match="idempotency_key"):
         await create(key="bad --> key")

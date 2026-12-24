@@ -32,6 +32,8 @@ class FakeGitHub:
         self.requests: list[tuple[str, str]] = []
         self.failures: list[tuple[int, dict]] = []
         self.lose_next_answer = False
+        self.graphql_error = False
+        self.list_is_late = False  # like the real one: a new issue is missing in the list for some seconds
         self.after_create: Callable[[], None] | None = None
         self.url = ""
 
@@ -80,11 +82,27 @@ class FakeGitHub:
 
     async def list_issues(self, request: Request) -> Response:
         both = [self._issue(i) for i in self.issues.values()]
+        if self.list_is_late:
+            both = [i for i in both if "opspilot:key=" not in (i["body"] or "")]
         both += [self._issue(p, pull=True) for p in self.pulls.values()]
         if request.query_params.get("state", "open") == "open":
             both = [i for i in both if i["state"] == "open"]
         newest_first = request.query_params.get("direction", "desc") == "desc"
         return self._page(request, sorted(both, key=lambda i: i["number"], reverse=newest_first))
+
+    async def graphql(self, request: Request) -> Response:
+        """Only the question that find_by_key asks."""
+        sent = await request.json()
+        asked = sent["variables"]
+        assert "CREATED_AT, direction: DESC" in sent["query"]
+        if self.graphql_error or f"{asked['owner']}/{asked['name']}" != REPO:
+            return JSONResponse({"data": {"repository": None}, "errors": [{"message": "Failed on purpose"}]})
+        newest = [self._issue(self.issues[n]) for n in sorted(self.issues, reverse=True)]
+        start = int(asked["after"] or 0)
+        nodes = [{"number": i["number"], "body": i["body"], "url": i["html_url"]} for i in newest]
+        page = {"hasNextPage": len(nodes) > start + 100, "endCursor": str(start + 100)}
+        issues = {"nodes": nodes[start : start + 100], "pageInfo": page}
+        return JSONResponse({"data": {"repository": {"issues": issues}}})
 
     async def create_issue(self, request: Request) -> Response:
         sent = await request.json()
@@ -141,6 +159,7 @@ class FakeGitHub:
             Route(f"{base}/pulls/{{number:int}}/files", self.pull_files),
             Route(f"{base}/contents/CONTRIBUTING.md", self.contents),
             Route("/search/issues", self.search_issues),
+            Route("/graphql", self.graphql, methods=["POST"]),
         ]
 
         async def fail_on_purpose(request: Request, call_next):

@@ -285,6 +285,8 @@ gets which secret, what can be reached from outside, and whether each image cont
 
 On 24 December 2026, all of it also ran for real, with Docker 29 and Kubernetes 1.37 in Kind: crashed
 containers, a database that stops or comes late, two agent services, and updates without a failed request.
+Approved plans were also written to a real sandbox repository, with the agents killed in the middle of it.
+Every issue was created exactly once.
 
 ## Evaluation
 
