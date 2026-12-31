@@ -123,7 +123,6 @@ npm ci
 npm run build
 cd ..
 
-copy .env.example .env
 ```
 
 On Linux and macOS, use `source .venv/bin/activate` and `cp`.
@@ -138,7 +137,7 @@ Fill in `.env`, without quotes around the values:
 | `GROQ_API_KEY` | The key for that model. Other providers use their own name, such as `OPENAI_API_KEY` |
 | `APPROVAL_SECRET`, `POSTGRES_PASSWORD` | Only for Docker and Kubernetes. `.env.example` has a command that makes them |
 
-The optional settings are explained in `.env.example`. Use a sandbox repository until you trust the plans.
+Use a sandbox repository until you trust the plans.
 
 ## Run
 
